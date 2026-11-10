@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { dayKey, addDays, checkinOn, averageEnergy, checkinStreak, energySeries, parseEnergy, type Checkin } from './logic';
-  import { paletteFrom, type Palette } from './palette';
+  import { t, setLanguage, currentLanguage } from './i18n/index.svelte';
+  import { paletteFrom, glassFrom, tintTextFrom, type Palette, type Glass } from './palette';
   import { offerTracker } from './tracker-offer';
   import { onPrefsChange } from './prefs-live';
 
@@ -17,6 +18,8 @@
   let plugin: any;
   let view = $state<'modal' | 'widget'>('modal');
   let palette = $state<Palette>(paletteFrom(undefined));
+  let glass = $state<Glass>(glassFrom(undefined));
+  let tintText = $state(tintTextFrom(undefined));
   let scale = $state(1);
   let ready = $state(false);
   let today = $state(new Date());
@@ -36,13 +39,16 @@
   const applyNomieValues = () => {
     if (!plugin?.prefs) return;
     palette = paletteFrom(plugin.prefs);
+    setLanguage(plugin.prefs?.language);
+    glass = glassFrom(plugin.prefs);
+    tintText = tintTextFrom(plugin.prefs);
     scale = plugin.prefs.fontScale || 1;
   };
 
   const saveAll = () =>
     plugin.storage.setItem('pulse', {
       checkins: $state.snapshot(checkins).slice(-400),
-      trackerTags: trackers.map((t) => t.tag),
+      trackerTags: trackers.map((tr) => tr.tag),
       shareLocation,
       lastAlertDay,
     });
@@ -51,12 +57,12 @@
   // The replies wrap the data: { trackable } and { usage }.
   const refreshTrackers = async () => {
     const loaded: Tracked[] = [];
-    for (const t of trackers) {
-      const info = ((await plugin.getTrackable(t.tag)) || {}).trackable || {};
-      const usage = ((await plugin.getTrackableUsage({ tag: t.tag, daysBack: 6, groupByDay: true })) || {}).usage || {};
+    for (const tr of trackers) {
+      const info = ((await plugin.getTrackable(tr.tag)) || {}).trackable || {};
+      const usage = ((await plugin.getTrackableUsage({ tag: tr.tag, daysBack: 6, groupByDay: true })) || {}).usage || {};
       loaded.push({
-        tag: t.tag,
-        name: info.tracker?.label || t.tag,
+        tag: tr.tag,
+        name: info.tracker?.label || tr.tag,
         emoji: info.tracker?.emoji || '•',
         values: usage.values || [],
       });
@@ -91,10 +97,10 @@
     if (busy) return;
     busy = true;
     try {
-      const answer = await plugin.prompt('Energy today', 'How is your energy, from 1 (empty) to 10 (full)?', 'number');
+      const answer = await plugin.prompt(t('promptTitle'), t('promptBody'), 'number');
       const energy = parseEnergy(answer && typeof answer === 'object' ? answer.value : answer);
       if (!energy) {
-        message = 'Enter a number from 1 to 10.';
+        message = t('enterNumber');
         return;
       }
       const note: any = { note: `Energy ${energy}/10 #pulse`, score: energy, end: new Date() };
@@ -108,7 +114,7 @@
       plugin.createNote(note);
       checkins = [...checkins, { day: dayKey(new Date()), energy, at: Date.now() }];
       await saveAll();
-      message = 'Checked in. It is in your timeline.';
+      message = t('checkedInMsg');
       await refresh();
     } finally {
       busy = false;
@@ -117,7 +123,7 @@
 
   const pickTrackers = async () => {
     const picked = await plugin.selectTrackables('tracker', true);
-    trackers = (picked || []).map((t: any) => ({ tag: t.tag || t.id || t.name, name: t.name || t.tag, emoji: t.emoji || '•', values: [] }));
+    trackers = (picked || []).map((tr: any) => ({ tag: tr.tag || tr.id || tr.name, name: tr.name || tr.tag, emoji: tr.emoji || '•', values: [] }));
     await saveAll();
     await refresh();
   };
@@ -135,13 +141,13 @@
   };
 
   const resetAll = async () => {
-    const sure = await plugin.confirm('Reset Pulse?', 'This removes the check-ins that Pulse keeps. Notes in the timeline stay.');
+    const sure = await plugin.confirm(t('resetQ'), t('resetBody'));
     if (!sure) return;
     checkins = [];
     trackers = [];
     lastAlertDay = null;
     await saveAll();
-    message = 'Pulse was reset.';
+    message = t('resetDone');
   };
 
   // On launch, once a day, Pulse asks for the check-in if none was made yet
@@ -151,7 +157,7 @@
     if (!checkinOn(checkins, new Date()) && lastAlertDay !== todayKey) {
       lastAlertDay = todayKey;
       await saveAll();
-      plugin.alert('Good morning', 'Log your energy in Nomie Pulse today.');
+      plugin.alert(t('alertTitle'), t('alertBody'));
     }
   };
 
@@ -186,77 +192,83 @@
     plugin.onUIOpened(async () => {
       view = 'modal';
       applyNomieValues();
-      offerTracker(plugin, { tag: 'pulse', label: 'Pulse', emoji: '💓', color: '#D6336C' });
+      offerTracker(plugin, { tag: 'pulse', label: t('trackerLabel'), emoji: '💓', color: '#D6336C' });
       if (!ready) await load();
       await refresh();
     });
   });
 </script>
 
-<div class="card" class:widget={view === 'widget'} style="--page: {palette.page}; --card: {palette.card}; --text: {palette.text}; --muted: {palette.textSecondary}; --line: {palette.separator}; --fill: {palette.fill}; --tint: {palette.tint}; --on-tint: {palette.onTint}; --tint-soft: {palette.tintSoft}; --scale: {scale};">
+<div class="card" class:widget={view === 'widget'} style="--page: {palette.page}; --card: {palette.card}; --text: {palette.text}; --muted: {palette.textSecondary}; --line: {palette.separator}; --fill: {palette.fill}; --tint: {palette.tint}; --on-tint: {palette.onTint}; --tint-soft: {palette.tintSoft}; --fill: {palette.fill}; --tint-text: {tintText}; --glass-fill: {glass.fill}; --glass-edge: {glass.edge}; --glass-blur: {glass.blur}; --glass-shadow: {glass.shadow}; --scale: {scale};">
+  {#if view !== 'widget'}
+    <header class="top"><h1>{t('title')}</h1></header>
+  {/if}
   {#if view === 'widget'}
     <div class="head">
       <span aria-hidden="true">💗</span>
-      <span>Energy {average ?? '–'}</span>
+      <span>{t('widgetEnergy', { v: average ?? '–' })}</span>
       <span class="meta">🔥 {streak}</span>
     </div>
-    <button class="primary wide" onclick={checkIn} disabled={busy || !!todayCheckin}>{todayCheckin ? `Checked in: ${todayCheckin.energy}/10` : 'Check in'}</button>
+    <button class="primary wide" onclick={checkIn} disabled={busy || !!todayCheckin}>{todayCheckin ? t('checkedIn', { e: todayCheckin.energy }) : t('checkIn')}</button>
   {:else}
-    <h1>Pulse</h1>
-    <p class="muted">{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    <p class="muted">{today.toLocaleDateString(currentLanguage(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
 
     <section class="panel">
       {#if todayCheckin}
         <div class="big">{todayCheckin.energy}<span class="of"> / 10</span></div>
-        <p class="muted">You checked in today.</p>
+        <p class="muted">{t('youCheckedIn')}</p>
       {:else}
-        <p>How is your energy today?</p>
-        <button class="primary" onclick={checkIn} disabled={busy}>Check in</button>
+        <p>{t('howEnergy')}</p>
+        <button class="primary" onclick={checkIn} disabled={busy}>{t('checkIn')}</button>
       {/if}
       {#if message}<p class="muted">{message}</p>{/if}
     </section>
 
-    <h2>The last seven days</h2>
+    <h2>{t('lastSevenDays')}</h2>
     <section class="panel">
-      <p>Average energy <strong>{average ?? '–'}</strong> · streak 🔥 {streak} {streak === 1 ? 'day' : 'days'}</p>
+      <p>{t('avgLine', { avg: average ?? '–', n: streak, unit: streak === 1 ? t('dayOne') : t('dayMany') })}</p>
       <div class="week">
         {#each series as d (d.date.toDateString())}
           <div class="col">
             <div class="column"><div style="height: {(d.energy / 10) * 100}%"></div></div>
-            <span class="label">{d.date.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+            <span class="label">{d.date.toLocaleDateString(currentLanguage(), { weekday: 'short' })}</span>
           </div>
         {/each}
       </div>
     </section>
 
-    <h2>Gratitude</h2>
+    <h2>{t('gratitude')}</h2>
     <section class="panel">
-      <p>{gratitudeCount} {gratitudeCount === 1 ? 'note' : 'notes'} with #gratitude this week.</p>
-      <button class="link" onclick={reflect}>Write a reflection</button>
+      <p>{t('notesLine', { n: gratitudeCount, unit: gratitudeCount === 1 ? t('noteOne') : t('noteMany') })}</p>
+      <button class="link" onclick={reflect}>{t('writeReflection')}</button>
     </section>
 
-    <h2>Trackers</h2>
+    <h2>{t('trackers')}</h2>
     <section class="panel list">
-      {#each trackers as t (t.tag)}
-        <button class="row" onclick={() => openTracker(t.tag)}>
-          <span>{t.emoji} {t.name}</span>
-          <span class="muted">{t.values.reduce((a, b) => a + b, 0)} this week</span>
+      {#each trackers as tr (tr.tag)}
+        <button class="row" onclick={() => openTracker(tr.tag)}>
+          <span>{tr.emoji} {tr.name}</span>
+          <span class="muted">{t('thisWeek', { n: tr.values.reduce((a, b) => a + b, 0) })}</span>
         </button>
       {:else}
-        <p class="muted">No trackers chosen yet.</p>
+        <p class="muted">{t('noTrackers')}</p>
       {/each}
-      <button class="link" onclick={pickTrackers}>Choose trackers</button>
+      <button class="link" onclick={pickTrackers}>{t('chooseTrackers')}</button>
     </section>
 
-    <h2>Settings</h2>
+    <h2>{t('settings')}</h2>
     <section class="panel">
-      <label class="switch-row"><span>Add my location to check-ins</span><input type="checkbox" checked={shareLocation} onchange={toggleLocation} /></label>
-      <button class="ghost" onclick={resetAll}>Reset Pulse</button>
+      <label class="switch-row"><span>{t('addLocation')}</span><input type="checkbox" checked={shareLocation} onchange={toggleLocation} /></label>
+      <button class="ghost" onclick={resetAll}>{t('resetPulse')}</button>
     </section>
   {/if}
 </div>
 
 <style>
+  /* the app's text: its iOS font stack, with the app's smoothing */
+  :global(body) { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; -webkit-font-smoothing: antialiased; --ios-font-rounded: ui-rounded, -apple-system, system-ui, sans-serif; }
+  /* the header is a Liquid Glass bar (D-glass): it stays at the top and the content scrolls under it */
+  .top { position: sticky; top: 0; z-index: 2; margin: -16px -16px 8px; padding: 16px 16px 10px; background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-bottom: 1px solid var(--glass-edge); }
   .card { box-sizing: border-box; min-height: 100vh; padding: 16px; background: var(--page); color: var(--text); font-size: calc(16px * var(--scale)); line-height: 1.4; }
   .card.widget { min-height: 0; padding: 12px; font-size: calc(14px * var(--scale)); }
   h1 { margin: 0; font-size: calc(26px * var(--scale)); font-weight: 700; }
@@ -266,14 +278,14 @@
   .list { padding: 4px 16px; }
   .head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
   .meta { margin-left: auto; }
-  .big { font-size: calc(44px * var(--scale)); font-weight: 700; line-height: 1; color: var(--tint); }
+  .big { font-family: var(--ios-font-rounded); font-size: calc(44px * var(--scale)); font-weight: 700; line-height: 1; color: var(--tint); }
   .of { font-size: calc(20px * var(--scale)); font-weight: 400; color: var(--muted); }
   .primary, .ghost { padding: 12px 16px; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; border: 0; }
   .primary { background: var(--tint); color: var(--on-tint); }
   .primary:disabled { opacity: 0.45; cursor: default; }
   .ghost { background: var(--fill); color: var(--text); margin-top: 8px; }
   .wide { width: 100%; margin-top: 6px; }
-  .link { border: 0; background: transparent; color: var(--tint); font: inherit; padding: 8px 0; cursor: pointer; }
+  .link { border: 0; background: transparent; color: var(--tint-text); font: inherit; padding: 8px 0; cursor: pointer; }
   .row { display: flex; justify-content: space-between; width: 100%; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .row:first-of-type { border-top: 0; }
   .week { display: flex; gap: 6px; height: 120px; align-items: flex-end; margin-top: 10px; }
