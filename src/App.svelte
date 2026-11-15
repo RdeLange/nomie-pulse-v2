@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { startSnapshots } from './snapshot';
   import { onMount } from 'svelte';
   import { dayKey, addDays, checkinOn, averageEnergy, checkinStreak, energySeries, parseEnergy, type Checkin } from './logic';
   import { t, setLanguage, currentLanguage } from './i18n/index.svelte';
@@ -172,6 +173,7 @@
       addToMoreMenu: true,
       addToWidgets: true,
     });
+    startSnapshots(plugin);
     onPrefsChange(plugin, () => applyNomieValues());
   plugin.onRegistered(async () => {
       applyNomieValues();
