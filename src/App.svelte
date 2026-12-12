@@ -266,7 +266,7 @@
 
     <h2>{t('settings')}</h2>
     <section class="panel">
-      <label class="switch-row"><span>{t('addLocation')}</span><input type="checkbox" checked={shareLocation} onchange={toggleLocation} /></label>
+      <label class="switch-row"><span>{t('addLocation')}</span><input class="toggle" type="checkbox" role="switch" checked={shareLocation} onchange={toggleLocation} /></label>
       <button class="ghost" onclick={resetAll}>{t('resetPulse')}</button>
     </section>
   {/if}
@@ -302,4 +302,11 @@
   .column > div { width: 100%; min-height: 2px; background: var(--tint); border-radius: 4px 4px 0 0; }
   .label { font-size: calc(12px * var(--scale)); color: var(--muted); }
   .switch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  /* an iOS switch: the track is green when on, grey when off, and the knob slides across (the input keeps its checkbox semantics) */
+  .toggle { appearance: none; -webkit-appearance: none; position: relative; flex-shrink: 0; width: 51px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 16px; background: #8e8e93; cursor: pointer; transition: background 0.2s; }
+  .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); transition: transform 0.2s; }
+  .toggle:checked { background: #34c759; }
+  .toggle:checked::after { transform: translateX(20px); }
+  .toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .toggle:disabled { opacity: 0.4; cursor: default; }
 </style>
